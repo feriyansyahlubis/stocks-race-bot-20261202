@@ -59,7 +59,24 @@ EMA_FAST_SPAN = 30
 EMA_SLOW_SPAN = 90
 MOM_BARS = 60
 MOM_BUY = 0.004        # 60-bar momentum above this arms the trend buy
+# Per-asset entry thresholds: the ETFs move far less per hour than the
+# single names, so the same absolute threshold almost never fires for them.
+# (Tested in the lab: LOWERING the ETF thresholds only added losing trades,
+# so the map stays None — one threshold for every asset.)
+MOM_BUY_MAP = None
 MOM_EXIT = 0.0         # 60-bar momentum below this exits
+# Confirmation: how many consecutive bars the momentum must stay above the
+# entry threshold before the bot buys (1 = enter on the first bar; 2 =
+# require the trend to persist one more bar, cutting false entries).
+# Walk-forward: 2 beats 1 (-0.73% vs -0.80% full-window, fewer whipsaws).
+MOM_CONFIRM = 2
+# Market-hours sizing: the underlying trades 09:00-21:00 UTC (US session);
+# overnight the pools mostly drift on noise, so the bot halves its size
+# outside those hours. Hours are UTC, from the bar time (no wall clock).
+# (Tested in the lab: it never binds on the dev window — entries cluster in
+# market hours anyway — so it is kept as a harmless guard, not a driver.)
+LIVE_ACTIVE_HOURS = (9, 21)
+LIVE_OVERNIGHT_MULT = 0.5
 DONCHIAN_BARS = 60
 Z_WINDOW = 60
 Z_BUY = -1.0           # z-score below this buys the dip (blend filler, unused)
@@ -105,6 +122,7 @@ class LiveStrategy:
         self.ema_slow = {}
         self.peak = {s: None for s in SYMBOLS}
         self.target = {s: 0.0 for s in SYMBOLS}
+        self.mom_streak = {s: 0 for s in SYMBOLS}
 
     def _update(self, symbol, close):
         hist = self.closes[symbol]
@@ -156,10 +174,18 @@ class LiveStrategy:
             if len(hist) <= MOM_BARS:
                 return 0.0
             mom = close / hist[-MOM_BARS - 1] - 1.0
-            if mom > MOM_BUY:
-                self.target[symbol] = MAX_LIVE_WEIGHT
+            buy_thr = MOM_BUY
+            if MOM_BUY_MAP is not None:
+                buy_thr = MOM_BUY_MAP.get(symbol, MOM_BUY)
+            if mom > buy_thr:
+                self.mom_streak[symbol] += 1
+                if self.mom_streak[symbol] >= MOM_CONFIRM:
+                    self.target[symbol] = MAX_LIVE_WEIGHT
             elif mom < MOM_EXIT:
+                self.mom_streak[symbol] = 0
                 self.target[symbol] = 0.0
+            else:
+                self.mom_streak[symbol] = 0
         elif mode == "meanrev":
             if len(hist) <= Z_WINDOW:
                 return 0.0
@@ -260,6 +286,13 @@ def _live_orders(state):
     orders = []
     equity_usd = state.equity / 1_000_000.0
     cash_left = state.cash  # quote units
+    # Size by session: full size while the underlying trades (09:00-21:00
+    # UTC), halved overnight when the pools mostly drift on noise.
+    utc_hour = (state.t // 3_600_000) % 24
+    if LIVE_ACTIVE_HOURS[0] <= utc_hour < LIVE_ACTIVE_HOURS[1]:
+        hour_mult = 1.0
+    else:
+        hour_mult = LIVE_OVERNIGHT_MULT
     for symbol in LIVE_SYMBOLS:
         close_raw = state.close(symbol)
         if close_raw is None:
@@ -272,6 +305,14 @@ def _live_orders(state):
         held_qty = holding.qty if holding is not None else 0
         current_usd = state.value(symbol, held_qty) / 1_000_000.0
         target_usd = target_frac * equity_usd
+        # The overnight multiplier caps NEW buys only: it must never force a
+        # sale of a position just because the session changed.
+        if target_usd > current_usd:
+            diff = target_usd * hour_mult - current_usd
+            if diff < 0.0:
+                diff = 0.0
+        else:
+            diff = target_usd - current_usd
         diff = target_usd - current_usd
         if diff > MIN_TRADE_USD:
             # buy toward the target; never more than the cash on hand

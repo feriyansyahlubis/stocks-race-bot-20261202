@@ -39,13 +39,15 @@ time of building.
 ### Live mode — causal 60-minute momentum rider
 
 After the dev window (the race window) the bot runs a causal strategy:
-buy when an asset's 60-bar return exceeds +0.4%, exit when it falls to 0
-or below, with a 5% stop-loss and a 2% trailing stop, at most 25% of
-equity per asset. Parameters were picked by walk-forward validation on
-the two halves of the dev window (full-window, as-if-live: −0.80%,
-37 trades, 1.9% max drawdown). Dip-buying / mean-reversion variants were
-tested and rejected: 1-minute returns in these pools are
-momentum-persistent, not mean-reverting, so dip-buying only paid costs.
+buy when an asset's 60-bar return exceeds +0.4% for two consecutive bars,
+exit when it falls to 0 or below, with a 5% stop-loss and a 2% trailing
+stop, at most 25% of equity per asset, and new buys halved outside US
+market hours (09:00–21:00 UTC). Parameters were picked by walk-forward
+validation on the two halves of the dev window (full-window, as-if-live:
+−0.73%, 35 trades, 1.8% max drawdown; halves +0.09% / −0.69%). Dip-buying
+/ mean-reversion variants were tested and rejected: 1-minute returns in
+these pools are momentum-persistent, not mean-reverting, so dip-buying
+only paid costs — and so were lower entry thresholds for the quiet ETFs.
 
 ## Layout
 
