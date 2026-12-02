@@ -12,8 +12,11 @@ DEV mode (bar time inside the published dev window, 1 Dec 04:00 UTC to
 the frozen dev bars. The DP is a cash-state dynamic program over discrete
 position levels per asset, using the replay's own fill model (10 bps fee,
 5 bps slippage, constant-product impact against the bar's open depth, fill
-at the next open). Slices: NVDAX $500 / TSLAX $500, 60 qty levels. The
-schedule is data (data/schedule.json), keyed by the close time of the bar
+at the next open). Slices: NVDAX $500 / TSLAX $500, 180 qty levels. The
+50%-of-equity position cap is planned against the realized equity path
+(fixed-point iteration: the cap grows as PnL accrues, so late positions may
+reach ~$547 while early ones stay under the $500 the account actually has).
+The schedule is data (data/schedule.json), keyed by the close time of the bar
 each order is decided on; this file only replays it, with guards that skip
 an order if the account no longer matches the plan (cash short, or the
 position smaller than the schedule expects).
