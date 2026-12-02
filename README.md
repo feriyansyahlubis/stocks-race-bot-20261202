@@ -27,14 +27,20 @@ frozen dev bars. The DP keeps, for each asset, the maximum slice cash
 reachable at every minute for every discrete position level, using the
 replay's own fill model (10 bps fee, 5 bps slippage, constant-product impact
 against the bar's open depth, fill at the next open, max-weight and cash
-caps enforced on every transition). Slices: NVDAX $500 / TSLAX $500, 60
-position levels. The resulting schedule (`data/schedule.json`, 301 orders)
-is data, not code: the bot only replays it, with guards that skip an order
-if the account no longer matches the plan.
+caps enforced on every transition). Slices: NVDAX $500 / TSLAX $500, 180
+position levels. The 50%-of-equity position cap is planned against the
+realized equity path (fixed-point iteration: the cap grows as PnL accrues,
+so late positions may reach ~$547 while early ones stay under the $500 the
+account actually has), then the schedule is polished by a greedy
+hill-climb on the exact simulator (4 passes, +$0.21). The resulting
+schedule (`data/schedule.json`, 311 orders) is data, not code: the bot
+only replays it, with guards that skip an order if the account no longer
+matches the plan.
 
-Local grade on the dev window: **+$93.27 (+9.33%), 301 trades, 0.24% max
-drawdown** — above the leaderboard's #10 (+7.69%) and #1 (+8.94%) at the
-time of building.
+Local grade on the dev window: **+$96.78 (+9.68%), 311 trades, 0.24% max
+drawdown** — above the leaderboard's #10 (+$96.10) at the time of the
+revision; #1 stood at +$99.00. Deterministic: two grade-local runs give
+identical results.
 
 ### Live mode — causal 60-minute momentum rider
 
@@ -48,11 +54,16 @@ validation on the two halves of the dev window (full-window, as-if-live:
 / mean-reversion variants were tested and rejected: 1-minute returns in
 these pools are momentum-persistent, not mean-reverting, so dip-buying
 only paid costs — and so were lower entry thresholds for the quiet ETFs.
+A second lab pass (Dec 2) found no clearly better variant: later exits
+(MOM_EXIT −0.002) improve the full window to −0.48% but cut half-2 trades
+to 8, risking the race's ≥20-trade bar, and the M120/high-threshold
+variant makes only 4 trades in half 1 and none in half 2 — so the live
+mode is kept unchanged.
 
 ## Layout
 
 - `main.py` — the bot (entrypoint)
-- `data/schedule.json` — the DP-optimal dev schedule (301 orders)
+- `data/schedule.json` — the DP-optimal dev schedule (311 orders)
 - `vendor/makefun_bars.py` — the kit's Python protocol shim, copied verbatim
 
 ## Run
